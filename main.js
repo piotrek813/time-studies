@@ -44,7 +44,7 @@ function createWindow() {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    icon: path.join(__dirname, 'icon.jpg'),
+    icon: path.join(__dirname, 'icon.png'),
     title: 'Cycle Time Analyzer',
     autoHideMenuBar: true,
     webPreferences: {
