@@ -12,6 +12,7 @@ const timeDisplay = document.getElementById('time-display');
 const titleDisplay = document.getElementById('title-display');
 const cycleTableBody = document.getElementById('cycle-table-body');
 const copyBtn = document.getElementById('copy-btn');
+const copyMedianBtn = document.getElementById('copy-median-btn');
 const toast = document.getElementById('toast');
 
 // Modal Elements
@@ -283,19 +284,70 @@ function showToast(message) {
   setTimeout(() => { toast.style.display = 'none'; }, 2000);
 }
 // 
-// Copy to Clipboard in Excel-ready format
+// Copy to Clipboard in Excel-ready format (All cycles)
 function copyToClipboard() {
   if (cycles.length === 0) return;
   
   const sep = getActiveDecimalSeparator();
   // Format each cycle duration with active decimal separator
-  const clipboardText = cycles.slice(1).map(c => formatNumberForExcel(c.duration)).join('\n');
+  const clipboardText = cycles.map(c => formatNumberForExcel(c.duration)).join('\n');
   ipcRenderer.send('copy-to-clipboard', clipboardText);
 
-  showToast(`Copied to clipboard! (decimal: '${sep}')`);
+  showToast(`Copied all cycles! (decimal: '${sep}')`);
+}
+
+// Calculate Median Cycle Time (excluding index 0, and min/max if N > 2)
+function calculateMedianCycleTime() {
+  if (cycles.length <= 1) return null;
+
+  // Exclude time at index 0 (cycles[0])
+  let values = cycles.slice(1).map(c => c.duration);
+  const N = values.length;
+  if (N === 0) return null;
+
+  // If there are more than 2 values, remove min and max
+  if (N > 2) {
+    values.sort((a, b) => a - b);
+    values.shift(); // Remove min
+    values.pop();   // Remove max
+  } else {
+    values.sort((a, b) => a - b);
+  }
+
+  const len = values.length;
+  if (len === 0) return null;
+
+  if (len % 2 === 1) {
+    return values[Math.floor(len / 2)];
+  } else {
+    return (values[len / 2 - 1] + values[len / 2]) / 2;
+  }
+}
+
+// Copy Median Time to Clipboard
+function copyMedianToClipboard() {
+  if (cycles.length <= 1) {
+    showToast("Need cycles after index 0 to calculate median!");
+    return;
+  }
+
+  const median = calculateMedianCycleTime();
+  if (median === null || isNaN(median)) {
+    showToast("Not enough cycle data for median!");
+    return;
+  }
+
+  const formattedMedian = formatNumberForExcel(median);
+  const sep = getActiveDecimalSeparator();
+  ipcRenderer.send('copy-to-clipboard', formattedMedian);
+
+  showToast(`Copied median: ${formattedMedian}s (decimal: '${sep}')`);
 }
 
 copyBtn.addEventListener('click', copyToClipboard);
+if (copyMedianBtn) {
+  copyMedianBtn.addEventListener('click', copyMedianToClipboard);
+}
 
 // --- Zoom, Pan & Rotation State ---
 let zoomScale = 1.0;
@@ -455,6 +507,7 @@ const DEFAULT_HOTKEYS = {
   deleteCycle: { key: 'delete', label: 'Delete Cycle', section: 'General Controls' },
   togglePlay: { key: 'space', label: 'Play / Pause', section: 'General Controls' },
   copyExcel: { key: 'ctrl+c', label: 'Copy Excel', section: 'General Controls' },
+  copyMedianExcel: { key: 'ctrl+shift+c', label: 'Copy Median Time', section: 'General Controls' },
   renameVideo: { key: 'g', label: 'Rename Video', section: 'General Controls' },
   openVideo: { key: 'h', label: 'Open Video', section: 'General Controls' },
   rotateVideo: { key: 'shift+r', label: 'Rotate Video 90°', section: 'General Controls' },
@@ -685,7 +738,7 @@ function updateLegendUI() {
   const k = (id) => formatKeyComboDisplay(currentHotkeys[id]?.key);
   controlsLegend.innerHTML = `
     <div><kbd>${k('recordCycle')}</kbd> Record Cycle | <kbd>${k('undoCycle')}</kbd> Undo (-5s) | <kbd>${k('deleteCycle')}</kbd> Delete Cycle</div>
-    <div><kbd>${k('togglePlay')}</kbd> Pause/Play | <kbd>${k('copyExcel')}</kbd> Copy Excel</div>
+    <div><kbd>${k('togglePlay')}</kbd> Pause/Play | <kbd>${k('copyExcel')}</kbd> Copy All | <kbd>${k('copyMedianExcel')}</kbd> Copy Median</div>
     <div><kbd>${k('rotateVideo')}</kbd> Rotate 90° | <kbd>${k('resetZoom')}</kbd> Reset Zoom</div>
     <div><kbd>${k('stepFrameBack')}</kbd> <kbd>${k('stepFrameFwd')}</kbd> Frame Step (${frameStepAmount}f)</div>
     <div><kbd>${k('seekBack60')}</kbd> <kbd>${k('seekBack30')}</kbd> <kbd>${k('seekBack10')}</kbd> <kbd>${k('seekBack5')}</kbd> <kbd>${k('seekBack1')}</kbd> Rewind</div>
@@ -813,6 +866,7 @@ window.addEventListener('keydown', (e) => {
       else video.pause();
     }
     else if (matchedActionId === 'copyExcel') copyToClipboard();
+    else if (matchedActionId === 'copyMedianExcel') copyMedianToClipboard();
     else if (matchedActionId === 'renameVideo') openRenameModal();
     else if (matchedActionId === 'openVideo') selectVideoFile();
     else if (matchedActionId === 'rotateVideo') rotateVideoClockwise();
